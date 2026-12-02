@@ -2,7 +2,12 @@ package com.lab3.app;
 
 import com.lab3.model.Ship;
 import com.lab3.model.ShipFactory;
+import com.lab3.model.builder.CargoShipBuilder;
+import com.lab3.model.builder.ShipBuilder;
+import com.lab3.model.builder.ShipDirector;
+import com.lab3.model.builder.TankerBuilder;
 import com.lab3.service.CryptoAndArchive;
+import com.lab3.service.DataFileManager;
 import com.lab3.service.DataManager;
 import com.lab3.service.ShipCollection;
 
@@ -35,30 +40,41 @@ public class AppController {
         }
 
         while (true) {
-            System.out.println("\n=== Лабораторная работа №3 ===");
+            System.out.println("\n=== Лабораторная работа №5 (на базе ЛР3) ===");
             System.out.println("1. Загрузить из TXT");
+            System.out.println("1.1. Сохранить в TXT");
             System.out.println("2. Вывести список");
             System.out.println("3. Добавить корабль");
             System.out.println("4. Редактировать корабль");
             System.out.println("5. Удалить корабль");
             System.out.println("6. Сортировка");
-            System.out.println("7. XML (сохранить/загрузить)");
-            System.out.println("8. JSON (сохранить/загрузить)");
-            System.out.println("9. Шифрование / Архивация");
+            System.out.println("7. Сохранить в XML");
+            System.out.println("8. Загрузить из XML");
+            System.out.println("9. Сохранить в JSON");
+            System.out.println("10. Загрузить из JSON");
+            System.out.println("11. Шифрование / Архивация");
+            System.out.println("12. Собрать корабль через Builder (Танкер/Сухогруз)");
+            System.out.println("13. Показать путь к файлу данных (Singleton)");
             System.out.println("0. Выход");
             System.out.print("Выбор: ");
 
             String choice = scanner.nextLine();
             switch (choice) {
                 case "1" -> { collection = DataManager.loadFromTxt(TXT_PATH); System.out.println("Загружено!"); }
+                case "1.1" -> { DataManager.saveToTxt(collection, TXT_PATH); System.out.println("Сохранено в TXT!"); }
                 case "2" -> printCollection();
                 case "3" -> addShip();
                 case "4" -> editShip();
                 case "5" -> removeShip();
                 case "6" -> sortShips();
-                case "7" -> xmlMenu();
-                case "8" -> jsonMenu();
-                case "9" -> cryptoMenu();
+                case "7" -> { DataManager.saveToXml(collection, XML_PATH); System.out.println("Сохранено в XML!"); }
+                case "8" -> { collection = DataManager.loadFromXml(XML_PATH); System.out.println("Загружено из XML!"); }
+                case "9" -> { DataManager.saveToJson(collection, JSON_PATH); System.out.println("Сохранено в JSON!"); }
+                case "10" -> { collection = DataManager.loadFromJson(JSON_PATH); System.out.println("Загружено из JSON!"); }
+                case "11" -> cryptoMenu();
+                case "12" -> buildShipWithBuilder();
+                case "13" -> System.out.println("Файл данных (Singleton): "
+                        + DataFileManager.getInstance().getFilePath());
                 case "0" -> { return; }
                 default -> System.out.println("Неверный ввод.");
             }
@@ -147,26 +163,24 @@ public class AppController {
             return;
         }
 
-        // Редактирование типа
         System.out.print("Новый тип (" + ship.getType() + ", оставь пустым, чтобы не менять): ");
         String t = scanner.nextLine();
         if (!t.isBlank()) ship.setType(t);
 
-        // Редактирование цены (с проверкой)
         while (true) {
             try {
                 System.out.print("Новая цена (" + ship.getPrice() + ", оставь пустым, чтобы не менять): ");
                 String p = scanner.nextLine();
-                if (p.isBlank()) break; // Если пусто, выходим из цикла и не меняем цену
+                if (p.isBlank()) break;
 
                 double newPrice = Double.parseDouble(p);
                 if (newPrice < 0) {
                     System.out.println("Ошибка! Цена не может быть отрицательной. Введите ещё раз.");
-                    continue; // Возвращаемся в начало цикла
+                    continue;
                 }
 
                 ship.setPrice(newPrice);
-                break; // Успешно ввели, выходим
+                break;
             } catch (NumberFormatException e) {
                 System.out.println("Ошибка! Введите корректное число.");
             }
@@ -190,33 +204,59 @@ public class AppController {
         System.out.println("Отсортировано.");
     }
 
-    private void xmlMenu() throws Exception {
-        System.out.println("1. Сохранить\n2. Загрузить");
-        String c = scanner.nextLine();
-        if (c.equals("1")) DataManager.saveToXml(collection, XML_PATH);
-        else collection = DataManager.loadFromXml(XML_PATH);
-        System.out.println("Готово.");
-    }
-
-    private void jsonMenu() throws IOException {
-        System.out.println("1. Сохранить\n2. Загрузить");
-        String c = scanner.nextLine();
-        if (c.equals("1")) DataManager.saveToJson(collection, JSON_PATH);
-        else collection = DataManager.loadFromJson(JSON_PATH);
-        System.out.println("Готово.");
-    }
-
     private void cryptoMenu() throws IOException {
         System.out.print("Текст для шифрования: ");
         String text = scanner.nextLine();
         String key = "SecretKey";
+
         String enc = CryptoAndArchive.xorEncryptDecrypt(text, key);
         System.out.println("Зашифровано: " + enc);
         System.out.println("Расшифровано: " + CryptoAndArchive.xorEncryptDecrypt(enc, key));
         System.out.println("MD5: " + CryptoAndArchive.computeMD5(text));
 
         DataManager.saveToJson(collection, JSON_PATH);
+
         CryptoAndArchive.createZipArchive(JSON_PATH, "ships.zip");
         System.out.println("Архив ships.zip создан.");
+
+        CryptoAndArchive.createJarArchive(JSON_PATH, "ships.jar");
+        System.out.println("Архив ships.jar создан.");
+    }
+
+    private void buildShipWithBuilder() {
+        try {
+            System.out.print("ID: ");
+            int id = Integer.parseInt(scanner.nextLine());
+
+            System.out.print("Тип (1 - Танкер, 2 - Сухогруз): ");
+            String typeChoice = scanner.nextLine();
+
+            System.out.print("Модель: ");
+            String model = scanner.nextLine();
+
+            System.out.print("Мощность: ");
+            int power = Integer.parseInt(scanner.nextLine());
+
+            System.out.print("Скорость: ");
+            int speed = Integer.parseInt(scanner.nextLine());
+
+            System.out.print("Дата (гггг-мм-дд): ");
+            String date = scanner.nextLine();
+
+            System.out.print("Цена: ");
+            double price = Double.parseDouble(scanner.nextLine());
+
+            ShipBuilder builder = typeChoice.equals("1")
+                    ? new TankerBuilder()
+                    : new CargoShipBuilder();
+
+            ShipDirector director = new ShipDirector(builder);
+            Ship built = director.construct(id, model, power, speed, date, price);
+
+            collection.add(built);
+            System.out.println("Корабль собран через Builder: " + built);
+        } catch (Exception e) {
+            System.out.println("Ошибка сборки: " + e.getMessage());
+        }
     }
 }

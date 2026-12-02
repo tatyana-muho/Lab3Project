@@ -5,6 +5,10 @@ import com.lab3.model.ShipFactory;
 import com.lab3.service.CryptoAndArchive;
 import com.lab3.service.DataManager;
 import com.lab3.service.ShipCollection;
+import com.lab3.model.builder.CargoShipBuilder;
+import com.lab3.model.builder.ShipDirector;
+import com.lab3.model.builder.TankerBuilder;
+import com.lab3.service.DataFileManager;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -12,6 +16,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 
 public class LabTests {
 
@@ -74,5 +79,34 @@ public class LabTests {
         Ship s = ShipFactory.createShip(7, "Танкер", "Модель", 100, 10, LocalDate.now(), 500);
         assertEquals(7, s.getId());
         assertEquals("Танкер", s.getType());
+    }
+
+    @Test
+    public void testSingletonSameInstance() {
+        DataFileManager a = DataFileManager.getInstance();
+        DataFileManager b = DataFileManager.getInstance();
+        assertSame(a, b, "Singleton должен возвращать один и тот же экземпляр");
+    }
+
+    @Test
+    public void testBuilderTanker() {
+        ShipDirector director = new ShipDirector(new TankerBuilder());
+        Ship ship = director.construct(10, "Волгонефть", 5000, 12, "2010-05-15", 1500000);
+
+        assertEquals("Танкер", ship.getType());
+        assertEquals("Волгонефть", ship.getModel());
+        assertEquals(5000, ship.getEnginePower());
+        assertEquals(12, ship.getMaxSpeed());
+        assertEquals(1500000, ship.getPrice());
+    }
+
+    @Test
+    public void testBuilderCargoShip() {
+        ShipDirector director = new ShipDirector(new CargoShipBuilder());
+        Ship ship = director.construct(11, "Балтика", 3000, 15, "2015-08-20", 2000000);
+
+        assertEquals("Сухогруз", ship.getType());
+        assertEquals("Балтика", ship.getModel());
+        assertEquals(15, ship.getMaxSpeed());
     }
 }
